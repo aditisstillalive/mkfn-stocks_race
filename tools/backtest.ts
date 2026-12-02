@@ -52,8 +52,9 @@ function impact(a: bigint, d: bigint): [bigint, bigint] {
   return [d + a, d];
 }
 
-export function run(ds: Dataset, p: Params, r: RiskParams, feeMult = 1n): Result {
+export function run(ds: Dataset, p: Params, r: RiskParams, feeMult = 1n, rejectRate = 0): Result {
   const engine = new Engine(p, r);
+  let orderNo = 0;
   const fee = FEE * feeMult;
   let cash = 1_000_000_000n;
   const positions = new Map<string, { qty: bigint; cost: bigint }>();
@@ -98,6 +99,8 @@ export function run(ds: Dataset, p: Params, r: RiskParams, feeMult = 1n): Result
         fills.push({ client_id: o.client_id, symbol: o.symbol, side: o.side, status: 'rejected', qty: '0' });
       };
       if (b === undefined) { reject(); continue; }
+      // Stress: refuse a deterministic share of orders, as a max_slippage or no_bar refusal would.
+      if (rejectRate > 0 && ((++orderNo * 2654435761) % 1000) / 1000 < rejectRate) { reject(); continue; }
       const open = BigInt(b.o);
       const d = pool.get(o.symbol) ?? BigInt(b.o_depth[0]);
       if (o.side === 'buy') {

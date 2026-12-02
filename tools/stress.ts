@@ -11,6 +11,7 @@
 //   shuffle k     hour blocks reordered (all symbols together, so cross-correlation stays)
 //   gaps 2%       2% of each symbol's bars removed (the most a graded window may miss)
 //   reject 20%    one order in five refused at the fill
+//   SPYX outage   the probe symbol silent right after a probe buy (60 bars, or to the end)
 //
 //   node tools/stress.ts <dataset-dir>
 
@@ -108,6 +109,19 @@ function dropBars(ds: Dataset, rate: number, seed: number): Dataset {
   return out;
 }
 
+/** Remove one symbol's bars for bar indices [from, to): an outage of its pool. */
+function outage(ds: Dataset, symbol: string, from: number, to: number): Dataset {
+  const out: Dataset = new Map();
+  let i = 0;
+  for (const [t, m] of ds) {
+    const n = new Map(m);
+    if (i >= from && i < to) n.delete(symbol);
+    i++;
+    if (n.size > 0) out.set(t, n);
+  }
+  return out;
+}
+
 export function buildVariants(ds: Dataset): [string, Dataset, number][] {
 const ps = paths(ds);
 const variants: [string, Dataset, number][] = [
@@ -122,6 +136,10 @@ const variants: [string, Dataset, number][] = [
   ['gaps 2%', dropBars(ds, 0.019, 11), 0],
   ['reject 20%', ds, 0.2],
   ['gaps 2% + reject 20%', dropBars(ds, 0.019, 12), 0.2],
+  // The probe symbol (SPYX) goes silent the bar after a probe buy fills on the dev day (bar 799):
+  // probes must move on to another symbol and sell the stranded one when it returns (or at the end).
+  ['SPYX outage 60 bars', outage(ds, 'SPYX', 800, 860), 0],
+  ['SPYX outage to end', outage(ds, 'SPYX', 800, 1440), 0],
 ];
 for (let k = 1; k <= 20; k++) variants.push([`shuffle ${k}`, shuffleHours(ps, k), 0]);
 for (let k = 1; k <= 10; k++) variants.push([`shuffle ${k} mirror`, rebuild(paths(shuffleHours(ps, 100 + k)), (_s, p) => p.legs.map(([a, b]) => [-a, -b])), 0]);

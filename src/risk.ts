@@ -26,7 +26,7 @@ export const DEFAULT_RISK: RiskParams = {
   maxHalts: 2,
   tradeFloor: 24,
   windowBars: 1440,
-  floorLeadBars: 300,
+  floorLeadBars: 600,
   probeQuote: 2_000_000n,
 };
 
@@ -62,6 +62,8 @@ export class TradeFloor {
   filled = 0;
   /** The probe position open now: symbol and quantity bought, waiting to be sold. */
   probe: { symbol: string; qty: bigint } | null = null;
+  /** Probe positions set aside because their symbol stopped printing bars; each is sold when it returns. */
+  stale: { symbol: string; qty: bigint }[] = [];
   /** A probe order is in flight (sent, its fill not seen yet). */
   pending = false;
   constructor(r: RiskParams) {

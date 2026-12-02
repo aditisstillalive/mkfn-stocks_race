@@ -19,8 +19,8 @@ fees: every kit baseline that trades actively loses 30-65 USDC on the dev window
 |---|---|---|
 | Indicators | `src/indicators.ts` | EMA(30) / EMA(240), EW variance of 1m log returns, rolling 240-bar high |
 | Strategy | `src/strategy.ts` | Enter on trend (fast EMA over a rising slow EMA) + breakout (close above the prior 240-bar high) + **cost hurdle** (expected 60-minute move ≥ 2.5 × round-trip cost). Exit on a trailing stop (1σ, floor 30 bps), a hard stop, or the trend turning |
-| Risk | `src/risk.ts` | Risk-parity sizing (50 bps of equity at the stop, ≤ 20% per position); drawdown guard flattens and stands aside after a 3% drop from peak; trade floor makes sure of the 20-trade guardrail (it aims for 24) with ~2 USDC round trips that cost fractions of a cent |
-| Engine | `src/engine.ts` | Fills in, intents through risk, orders sized against cash, caps and the order limit |
+| Risk | `src/risk.ts` | Risk-parity sizing (50 bps of equity at the stop, ≤ 20% per position); drawdown guard flattens and stands aside after a 3% drop from peak; trade floor makes sure of the 20-trade guardrail (it aims for 24, finishing at least 600 bars before the end) with ~2 USDC round trips that cost fractions of a cent |
+| Engine | `src/engine.ts` | Fills in, intents through risk, orders sized against cash, caps and the order limit. Entries cap slippage at 80 bps; exits and halts have no cap (they must get out); no new entries in the last 60 bars; a probe whose symbol goes silent for 5 bars is set aside, probes move to another symbol, and the stranded one is sold when its symbol returns |
 | Entry | `main.ts` | Wires the engine to the protocol shim (`vendor/makefun-bars.ts`, byte-for-byte the kit's) |
 | Tools | `tools/backtest.ts`, `tools/sweep.ts`, `tools/stress.ts`, `tools/robust.ts` | Fast replay with the harness's fill model; grid sweep scored by worst neighbour; stress days (mirrored, reversed, 2× volatility, drift, noise, hour-shuffled, 2% missing bars, 20% refused orders); a sweep scored on the stress days |
 
@@ -32,14 +32,14 @@ Official `grade-local` on the dev window (2026-12-01 04:00 → 2026-12-02 04:00 
 
 | Bot | Net PnL (USDC) | Max DD | Trades |
 |---|---:|---:|---:|
-| **this bot** | **+3.39** | **0.37%** | 24 |
+| **this bot** | **+3.38** | **0.37%** | 26 |
 | buy-and-hold (house) | +1.96 | 1.48% | 4 (under the guardrail) |
 | rsi-bollinger | −31.87 | 3.23% | 77 |
 | momentum (house) | −36.40 | 3.83% | 75 |
 | adx-momentum | −54.51 | 5.45% | 126 |
 | ema-cross (house) | −64.77 | 6.48% | 175 |
 
-At 2× fees the bot still nets +2.54 USDC. The backtester agrees with `grade-local` to within 0.001 USDC.
+At 2× fees the bot still nets +2.53 USDC. The backtester agrees with `grade-local` to within 0.001 USDC.
 
 ### How the parameters were picked
 
@@ -55,18 +55,21 @@ round-trip cost, holds at most 20% per position, and otherwise sits in cash.
 
 | Stress day (`node tools/stress.ts`) | Net PnL | Max DD | Trades |
 |---|---:|---:|---:|
-| dev day as recorded | +3.39 | 0.37% | 24 |
+| dev day as recorded | +3.38 | 0.37% | 26 |
 | mirrored (falls where it rose) | −3.19 | 0.32% | 24 |
 | played backwards | −3.42 | 0.34% | 24 |
-| 2× volatility | +13.20 | 0.59% | 24 |
-| 2× volatility, mirrored | −11.97 | 1.34% | 28 |
-| ±1%/day drift | +3.74 / +3.00 | 0.37% | 24 |
+| 2× volatility | +13.20 | 0.59% | 26 |
+| 2× volatility, mirrored | −11.99 | 1.34% | 32 |
+| ±1%/day drift | +3.74 / +2.99 | 0.37% | 26 |
 | 3 bp noise on every price | +4.22 | 0.28% | 24 |
 | 2% of bars missing | +3.12 | 0.26% | 24 |
-| 20% of orders refused | +3.35 | 0.37% | 24 |
-| 30 hour-shuffled days | mean −1.18, worst −4.50, best +3.73 | ≤ 0.49% | ≥ 24 |
+| 20% of orders refused | +3.38 | 0.37% | 26 |
+| 2% missing + 20% refused | +3.38 | 0.37% | 26 |
+| SPYX silent 60 bars right after a probe buy | +3.39 | 0.37% | 26 |
+| SPYX silent from a probe buy to the end | +3.39 | 0.37% | 25 |
+| 30 hour-shuffled days | mean −1.09, worst −4.51, best +3.73 | ≤ 0.49% | ≥ 24 |
 
-The guardrails (≥ 20 trades, ≤ 25% drawdown) hold on every one of the 41 stress days.
+The guardrails (≥ 20 trades, ≤ 25% drawdown) hold on every one of the 43 stress days.
 
 ## Run it
 
